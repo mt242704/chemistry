@@ -1,0 +1,653 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>고등학교 가상 화학 실험실</title>
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --panel-bg: #16213e;
+            --text-color: #e94560;
+            --liquid-color: rgba(200, 230, 255, 0.3);
+            --glass-border: rgba(255, 255, 255, 0.4);
+        }
+
+        body {
+            font-family: 'Noto Sans KR', sans-serif;
+            background-color: var(--bg-color);
+            color: #fff;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        h1 {
+            color: var(--text-color);
+            margin-bottom: 10px;
+            font-weight: 700;
+            text-shadow: 0 0 10px rgba(233, 69, 96, 0.5);
+        }
+
+        .subtitle {
+            color: #888;
+            font-size: 0.9rem;
+            margin-bottom: 30px;
+        }
+
+        /* 레이아웃 */
+        .lab-bench {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 40px;
+            justify-content: center;
+            width: 100%;
+            max-width: 1200px; /* 더 넓게 */
+        }
+
+        /* 왼쪽: 시약 선반 */
+        .shelf {
+            background-color: var(--panel-bg);
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            min-width: 300px;
+            max-height: 600px; /* 스크롤 추가 */
+            overflow-y: auto;
+        }
+        
+        /* 스크롤바 커스텀 */
+        .shelf::-webkit-scrollbar {
+            width: 8px;
+        }
+        .shelf::-webkit-scrollbar-thumb {
+            background: #444;
+            border-radius: 4px;
+        }
+
+        .shelf-title {
+            font-size: 1.1rem;
+            border-bottom: 1px solid #444;
+            padding-bottom: 10px;
+            margin-bottom: 10px;
+            color: #4db6ac;
+            position: sticky;
+            top: 0;
+            background-color: var(--panel-bg);
+            z-index: 1;
+        }
+
+        .reagent-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .reagent-btn {
+            background: #333;
+            border: 1px solid #555;
+            color: #eee;
+            padding: 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            text-align: left;
+            transition: all 0.2s;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .reagent-btn:hover {
+            background: #444;
+            transform: translateX(5px);
+            border-color: var(--text-color);
+        }
+
+        .reagent-btn:active {
+            transform: scale(0.98);
+        }
+
+        .formula {
+            font-family: 'Courier New', monospace;
+            font-weight: bold;
+            color: #aaa;
+            font-size: 0.85rem;
+        }
+
+        /* 중앙: 실험 장치 */
+        .apparatus {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-end;
+            position: relative;
+            width: 300px;
+            height: 400px;
+        }
+
+        /* 비커 스타일 */
+        .beaker {
+            width: 200px;
+            height: 280px;
+            border-bottom: 4px solid var(--glass-border);
+            border-left: 4px solid var(--glass-border);
+            border-right: 4px solid var(--glass-border);
+            border-radius: 0 0 20px 20px;
+            position: relative;
+            background: linear-gradient(to right, rgba(255,255,255,0.05), rgba(255,255,255,0.1) 10%, rgba(255,255,255,0.05) 20%);
+            overflow: hidden; /* 액체 넘침 방지 */
+            box-shadow: 0 0 20px rgba(255,255,255,0.1);
+        }
+
+        /* 비커 눈금 */
+        .graduation {
+            position: absolute;
+            right: 0;
+            width: 15px;
+            height: 2px;
+            background-color: rgba(255,255,255,0.3);
+        }
+
+        /* 내부 액체 */
+        .liquid {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 0%; /* JS로 제어 */
+            background-color: var(--liquid-color);
+            transition: height 0.5s ease-out, background-color 1s ease;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 앙금 (침전물) 입자 */
+        .precipitate {
+            position: absolute;
+            width: 6px;
+            height: 6px;
+            border-radius: 50%;
+            opacity: 0.8;
+            animation: sink 3s forwards ease-in;
+        }
+        
+        /* 기체 (거품) 입자 */
+        .bubble {
+            position: absolute;
+            width: 4px;
+            height: 4px;
+            border-radius: 50%;
+            background-color: rgba(255, 255, 255, 0.8);
+            animation: floatUp 2s forwards linear;
+        }
+
+        @keyframes sink {
+            0% { transform: translateY(0); opacity: 0; }
+            20% { opacity: 1; }
+            100% { transform: translateY(200px); opacity: 0.6; }
+        }
+        
+        @keyframes floatUp {
+            0% { transform: translateY(0); opacity: 0; }
+            10% { opacity: 1; }
+            100% { transform: translateY(-200px); opacity: 0; }
+        }
+
+        /* 오른쪽: 데이터 로그 */
+        .log-panel {
+            background-color: var(--panel-bg);
+            padding: 20px;
+            border-radius: 15px;
+            width: 300px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            display: flex;
+            flex-direction: column;
+            max-height: 500px;
+        }
+
+        .log-content {
+            flex-grow: 1;
+            overflow-y: auto;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            color: #ccc;
+        }
+
+        .log-entry {
+            margin-bottom: 10px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 5px;
+        }
+
+        .reaction-highlight {
+            color: #ffd700;
+            font-weight: bold;
+            margin-top: 5px;
+            display: block;
+            background: rgba(255, 215, 0, 0.1);
+            padding: 5px;
+            border-radius: 4px;
+        }
+
+        .status-bar {
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid #555;
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.9rem;
+        }
+
+        .status-item span {
+            font-weight: bold;
+            color: #fff;
+        }
+
+        /* 컨트롤 버튼 */
+        .control-btn {
+            margin-top: 20px;
+            padding: 10px 20px;
+            background-color: #e94560;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1rem;
+            transition: background 0.3s;
+        }
+        
+        .control-btn:hover {
+            background-color: #c0354a;
+        }
+
+        /* 툴팁/알림 */
+        .toast {
+            position: absolute;
+            top: -40px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(0,0,0,0.8);
+            padding: 5px 10px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            white-space: nowrap;
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+    </style>
+</head>
+<body>
+
+    <h1>🧪 가상 화학 실험실 PLUS</h1>
+    <div class="subtitle">다양한 시약과 복합 반응 시뮬레이션</div>
+
+    <div class="lab-bench">
+        <!-- 1. 시약 선반 -->
+        <div class="shelf">
+            <div class="shelf-title">시약 선택</div>
+            
+            <div class="reagent-group">
+                <div style="font-size:0.8rem; color:#888; margin-bottom:5px;">기본 용매</div>
+                <button class="reagent-btn" onclick="addChemical('water')">
+                    <span>증류수</span> <span class="formula">H₂O</span>
+                </button>
+            </div>
+
+            <div class="reagent-group">
+                <div style="font-size:0.8rem; color:#888; margin-bottom:5px;">산 (Acids)</div>
+                <button class="reagent-btn" onclick="addChemical('hcl')">
+                    <span>묽은 염산</span> <span class="formula">HCl</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('h2so4')">
+                    <span>묽은 황산</span> <span class="formula">H₂SO₄</span>
+                </button>
+            </div>
+
+            <div class="reagent-group">
+                <div style="font-size:0.8rem; color:#888; margin-bottom:5px;">염기 (Bases)</div>
+                <button class="reagent-btn" onclick="addChemical('naoh')">
+                    <span>수산화나트륨</span> <span class="formula">NaOH</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('nh3')">
+                    <span>암모니아수</span> <span class="formula">NH₃</span>
+                </button>
+            </div>
+
+            <div class="reagent-group">
+                <div style="font-size:0.8rem; color:#888; margin-bottom:5px;">지시약 (Indicators)</div>
+                <button class="reagent-btn" onclick="addChemical('phenol')">
+                    <span>페놀프탈레인</span> <span class="formula">PP</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('bthb')">
+                    <span>BTB 용액</span> <span class="formula">BTB</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('methyl')">
+                    <span>메틸 오렌지</span> <span class="formula">MO</span>
+                </button>
+            </div>
+
+            <div class="reagent-group">
+                <div style="font-size:0.8rem; color:#888; margin-bottom:5px;">염 & 금속 이온</div>
+                <button class="reagent-btn" onclick="addChemical('agno3')">
+                    <span>질산 은</span> <span class="formula">AgNO₃</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('kcl')">
+                    <span>염화 칼륨</span> <span class="formula">KCl</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('ki')">
+                    <span>아이오딘화 칼륨</span> <span class="formula">KI</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('pbno3')">
+                    <span>질산 납(II)</span> <span class="formula">Pb(NO₃)₂</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('bacl2')">
+                    <span>염화 바륨</span> <span class="formula">BaCl₂</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('cacl2')">
+                    <span>염화 칼슘</span> <span class="formula">CaCl₂</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('na2co3')">
+                    <span>탄산 나트륨</span> <span class="formula">Na₂CO₃</span>
+                </button>
+                <button class="reagent-btn" onclick="addChemical('cuso4')">
+                    <span>황산 구리(II)</span> <span class="formula">CuSO₄</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 2. 비커 및 실험 기구 -->
+        <div class="apparatus">
+            <div class="toast" id="toast">추가됨</div>
+            <div class="beaker">
+                <!-- 눈금 -->
+                <div class="graduation" style="bottom: 20px;"></div>
+                <div class="graduation" style="bottom: 70px;"></div>
+                <div class="graduation" style="bottom: 120px;"></div>
+                <div class="graduation" style="bottom: 170px;"></div>
+                <div class="graduation" style="bottom: 220px;"></div>
+                
+                <!-- 액체 -->
+                <div class="liquid" id="liquid"></div>
+            </div>
+            <button class="control-btn" onclick="resetLab()">비커 비우기 (Reset)</button>
+        </div>
+
+        <!-- 3. 실험 로그 -->
+        <div class="log-panel">
+            <div class="shelf-title">실험 기록 (Experiment Log)</div>
+            <div class="log-content" id="logContent">
+                <div class="log-entry">실험 준비 완료. 시약을 추가하세요.</div>
+            </div>
+            <div class="status-bar">
+                <div class="status-item">총 부피: <span id="volDisplay">0</span> mL</div>
+                <div class="status-item">pH 상태: <span id="phDisplay">중성</span></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // 실험 상태 변수
+        const gameState = {
+            volume: 0,
+            molesH: 0,   // 수소 이온 (산성도)
+            molesOH: 0,  // 수산화 이온 (염기성도)
+            indicator: null, // 'phenol', 'bthb', 'methyl'
+            ions: {
+                Ag: 0, Cl: 0, K: 0, Na: 0, I: 0, Pb: 0,
+                Ba: 0, Ca: 0, SO4: 0, CO3: 0, Cu: 0
+            }
+        };
+
+        const MAX_VOLUME = 250;
+        const DOSE_AMOUNT = 20; // 한 번 클릭당 추가되는 양 (mL)
+
+        // DOM 요소
+        const elLiquid = document.getElementById('liquid');
+        const elLog = document.getElementById('logContent');
+        const elVol = document.getElementById('volDisplay');
+        const elPh = document.getElementById('phDisplay');
+        const elToast = document.getElementById('toast');
+
+        // 화학 물질 데이터베이스 (확장됨)
+        const chemicals = {
+            water: { name: '증류수', type: 'solvent' },
+            hcl: { name: '묽은 염산', type: 'acid', strength: 1, formula: 'HCl' },
+            h2so4: { name: '묽은 황산', type: 'acid', strength: 2, formula: 'H₂SO₄', ions: ['SO4'] }, // SO4도 추가됨
+            
+            naoh: { name: '수산화나트륨', type: 'base', strength: 1, formula: 'NaOH', ions: ['Na'] },
+            nh3: { name: '암모니아수', type: 'base', strength: 1, formula: 'NH₃' }, // 약염기지만 단순화
+            
+            phenol: { name: '페놀프탈레인', type: 'indicator', kind: 'phenol', formula: 'PP' },
+            bthb: { name: 'BTB 용액', type: 'indicator', kind: 'bthb', formula: 'BTB' },
+            methyl: { name: '메틸 오렌지', type: 'indicator', kind: 'methyl', formula: 'MO' },
+            
+            agno3: { name: '질산 은', type: 'salt', ions: ['Ag'], formula: 'AgNO₃' },
+            kcl: { name: '염화 칼륨', type: 'salt', ions: ['K', 'Cl'], formula: 'KCl' },
+            ki: { name: '아이오딘화 칼륨', type: 'salt', ions: ['K', 'I'], formula: 'KI' },
+            pbno3: { name: '질산 납', type: 'salt', ions: ['Pb'], formula: 'Pb(NO₃)₂' },
+            
+            bacl2: { name: '염화 바륨', type: 'salt', ions: ['Ba', 'Cl', 'Cl'], formula: 'BaCl₂' },
+            cacl2: { name: '염화 칼슘', type: 'salt', ions: ['Ca', 'Cl', 'Cl'], formula: 'CaCl₂' },
+            na2co3: { name: '탄산 나트륨', type: 'salt', ions: ['Na', 'Na', 'CO3'], formula: 'Na₂CO₃' },
+            cuso4: { name: '황산 구리', type: 'salt', ions: ['Cu', 'SO4'], formula: 'CuSO₄' }
+        };
+
+        // 시약 추가 함수
+        function addChemical(chemId) {
+            const chem = chemicals[chemId];
+            
+            if (gameState.volume >= MAX_VOLUME) {
+                log("비커가 가득 찼습니다! 비커를 비워주세요.");
+                return;
+            }
+
+            // 부피 증가
+            gameState.volume += DOSE_AMOUNT;
+            
+            // 상태 업데이트 로직
+            updateChemicalState(chem);
+            
+            // UI 업데이트 (로그, 비커 높이)
+            log(`${chem.name} 20mL 투입.`);
+            showToast(`${chem.formula || chem.name} +`);
+            
+            // 반응 체크 및 비주얼 업데이트
+            checkReactions();
+            updateVisuals();
+        }
+
+        // 화학 상태 계산
+        function updateChemicalState(chem) {
+            // 산/염기 이온 처리
+            if (chem.type === 'acid') {
+                gameState.molesH += chem.strength;
+            } else if (chem.type === 'base') {
+                gameState.molesOH += chem.strength;
+            } 
+            
+            // 지시약 처리
+            if (chem.type === 'indicator') {
+                gameState.indicator = chem.kind;
+            } 
+            
+            // 이온 추가 처리 (산/염기에도 이온이 있을 수 있음 ex: H2SO4 -> SO4)
+            if (chem.ions) {
+                chem.ions.forEach(ion => {
+                    if (gameState.ions[ion] !== undefined) {
+                        gameState.ions[ion] += 1;
+                    }
+                });
+            }
+        }
+
+        // 반응 체크 및 렌더링 (핵심 로직)
+        function checkReactions() {
+            // 1. 산-염기 상태 판단
+            const netAcidity = gameState.molesH - gameState.molesOH;
+            let currentPH = "중성";
+            // 기본 색상
+            let baseColor = {r:200, g:230, b:255, a:0.3}; // 물 색깔
+
+            if (netAcidity > 0) currentPH = "산성";
+            else if (netAcidity < 0) currentPH = "염기성";
+
+            // 1-1. 구리 이온 색상 효과 (반응 전)
+            // 구리 이온이 녹아있으면 푸른색을 띰
+            if (gameState.ions.Cu > 0) {
+                baseColor = {r:100, g:180, b:255, a:0.5}; // 투명한 파랑
+            }
+
+            // 1-2. 지시약 색 변화 적용
+            if (gameState.indicator === 'phenol') {
+                if (currentPH === '염기성') baseColor = {r:255, g:105, b:180, a:0.6}; // 분홍
+                else if (gameState.ions.Cu <= 0) baseColor = {r:255, g:255, b:255, a:0.2}; // 무색 (구리 없으면)
+            } else if (gameState.indicator === 'bthb') {
+                if (currentPH === '산성') baseColor = {r:255, g:255, b:0, a:0.6}; // 노랑
+                else if (currentPH === '중성') baseColor = {r:50, g:205, b:50, a:0.5}; // 초록
+                else if (currentPH === '염기성') baseColor = {r:0, g:0, b:255, a:0.5}; // 파랑
+            } else if (gameState.indicator === 'methyl') {
+                if (currentPH === '산성') baseColor = {r:255, g:69, b:0, a:0.6}; // 붉은색 (오렌지 레드)
+                else baseColor = {r:255, g:215, b:0, a:0.6}; // 노란색 (중성/염기성)
+            }
+
+            // 색상 적용
+            elLiquid.style.backgroundColor = `rgba(${baseColor.r}, ${baseColor.g}, ${baseColor.b}, ${baseColor.a})`;
+            elPh.textContent = currentPH;
+
+
+            // 2. 기체 발생 반응 (탄산염 + 산)
+            // CO3 + 2H -> H2O + CO2 (기체)
+            // 실제로는 평형이지만 여기선 산성이 되면 반응한다고 가정
+            if (gameState.ions.CO3 > 0 && netAcidity > 0) {
+                createBubbles();
+                logReaction("CO₃²⁻ + 2H⁺ → H₂O + CO₂↑ (이산화탄소 발생)");
+                // 반응 후 CO3 감소 처리 (지속 반응 방지 위해 일부 감소)
+                const reacted = Math.min(gameState.ions.CO3, Math.ceil(netAcidity/2));
+                gameState.ions.CO3 -= reacted; 
+                // 산도 약간 소모됨 (생략 가능하나 디테일 위해)
+                gameState.molesH -= reacted * 2; 
+            }
+
+
+            // 3. 앙금 생성 반응 체크
+            
+            // Ag + Cl -> AgCl (흰색)
+            checkPrecipitate('Ag', 'Cl', 'white', 'Ag⁺ + Cl⁻ → AgCl↓ (흰색 앙금)');
+
+            // Pb + I -> PbI2 (노란색)
+            checkPrecipitate('Pb', 'I', 'gold', 'Pb²⁺ + 2I⁻ → PbI₂↓ (노란색 앙금)');
+
+            // Ba + SO4 -> BaSO4 (흰색)
+            checkPrecipitate('Ba', 'SO4', 'white', 'Ba²⁺ + SO₄²⁻ → BaSO₄↓ (흰색 앙금)');
+
+            // Ca + CO3 -> CaCO3 (흰색)
+            checkPrecipitate('Ca', 'CO3', 'white', 'Ca²⁺ + CO₃²⁻ → CaCO₃↓ (흰색 앙금)');
+
+            // Cu + OH -> Cu(OH)2 (파란색)
+            // 구리는 염기성 상태에서 OH와 만나 앙금 생성
+            if (gameState.ions.Cu > 0 && currentPH === '염기성') {
+                createPrecipitate('#1E90FF'); // 도저 블루
+                logReaction("Cu²⁺ + 2OH⁻ → Cu(OH)₂↓ (파란색 앙금)");
+                // 구리 이온이 앙금이 되면 용액의 푸른색이 옅어져야 하지만 복잡하므로 앙금만 생성하고 이온 감소
+                gameState.ions.Cu -= 1;
+                // OH도 소모되지만 단순화를 위해 생략하거나 조금 감소
+            }
+        }
+
+        // 앙금 체크 헬퍼 함수
+        function checkPrecipitate(ion1, ion2, color, message) {
+            if (gameState.ions[ion1] > 0 && gameState.ions[ion2] > 0) {
+                createPrecipitate(color);
+                logReaction(message);
+                
+                // 이온 소모
+                const reacted = Math.min(gameState.ions[ion1], gameState.ions[ion2]);
+                gameState.ions[ion1] -= reacted;
+                gameState.ions[ion2] -= reacted;
+            }
+        }
+
+        // 앙금 입자 생성 효과
+        function createPrecipitate(color) {
+            for(let i=0; i<15; i++) {
+                const particle = document.createElement('div');
+                particle.className = 'precipitate';
+                particle.style.backgroundColor = color;
+                particle.style.left = Math.random() * 80 + 10 + "%";
+                particle.style.top = Math.random() * 50 + "%";
+                elLiquid.appendChild(particle);
+            }
+        }
+
+        // 기체(거품) 생성 효과
+        function createBubbles() {
+            for(let i=0; i<10; i++) {
+                const bubble = document.createElement('div');
+                bubble.className = 'bubble';
+                bubble.style.left = Math.random() * 80 + 10 + "%";
+                bubble.style.bottom = Math.random() * 50 + "%";
+                elLiquid.appendChild(bubble);
+            }
+        }
+
+        // 비주얼 업데이트 (높이 등)
+        function updateVisuals() {
+            const heightPercent = Math.min((gameState.volume / MAX_VOLUME) * 100, 100);
+            elLiquid.style.height = `${heightPercent}%`;
+            elVol.textContent = gameState.volume;
+        }
+
+        // 로그 출력
+        function log(msg) {
+            const div = document.createElement('div');
+            div.className = 'log-entry';
+            div.textContent = `> ${msg}`;
+            elLog.prepend(div);
+        }
+
+        function logReaction(formula) {
+            const div = document.createElement('div');
+            div.className = 'reaction-highlight';
+            div.textContent = `[반응 발생] ${formula}`;
+            elLog.prepend(div);
+        }
+
+        function showToast(text) {
+            elToast.textContent = text;
+            elToast.style.opacity = 1;
+            elToast.style.top = "-50px";
+            setTimeout(() => {
+                elToast.style.opacity = 0;
+                elToast.style.top = "-40px";
+            }, 1000);
+        }
+
+        // 초기화
+        function resetLab() {
+            gameState.volume = 0;
+            gameState.molesH = 0;
+            gameState.molesOH = 0;
+            gameState.indicator = null;
+            // 모든 이온 초기화
+            for(let ion in gameState.ions) gameState.ions[ion] = 0;
+
+            elLiquid.style.height = '0%';
+            elLiquid.style.backgroundColor = 'var(--liquid-color)';
+            elLiquid.innerHTML = ''; 
+            
+            elLog.innerHTML = '<div class="log-entry">실험 장치가 초기화되었습니다.</div>';
+            elVol.textContent = 0;
+            elPh.textContent = "중성";
+        }
+
+    </script>
+</body>
+</html>
